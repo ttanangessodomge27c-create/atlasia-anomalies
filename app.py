@@ -97,7 +97,7 @@ if prompt := st.chat_input("Posez une question sur les anomalies (ex: 'Résume-m
                             {"role": "system", "content": f"Tu es un contrôleur de gestion. Voici les anomalies trouvées dans le fichier Excel :\n{contexte}\nRéponds aux questions de l'utilisateur en te basant sur ces données."},
                             {"role": "user", "content": prompt}
                         ],
-                        model="llama3-8b-8192",
+                        model="openai/gpt-oss-20b",
                     )
                     reponse = chat_completion.choices[0].message.content
                     st.markdown(reponse)
