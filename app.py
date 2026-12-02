@@ -11,7 +11,8 @@ st.markdown("Déposez le grand livre, l'agent applique les règles de contrôle 
 # L'utilisateur devra entrer sa clé API dans la barre latérale
 with st.sidebar:
     st.header("Paramètres de l'Agent")
-    api_key = st.text_input("Entrez votre clé API Groq (gsk_...)", type="password")
+    #api_key = st.text_input("Entrez votre clé API Groq (gsk_...)", type="password")
+    api_key = st.secrets["GROQ_API_KEY"]
     st.markdown("[Obtenir une clé gratuite ici](https://console.groq.com/)")
 
 # --- INITIALISATION DE LA MEMOIRE DU CHAT ---
