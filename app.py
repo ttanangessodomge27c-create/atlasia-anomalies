@@ -3,105 +3,126 @@ import pandas as pd
 from groq import Groq
 
 # --- CONFIGURATION DE LA PAGE ---
-st.set_page_config(page_title="Atlasia - Contrôleur A1", page_icon="🤖", layout="wide")
-st.title("🤖 Agent IA - Détection d'anomalies Atlasia")
-st.markdown("Déposez le grand livre, l'agent applique les règles de contrôle et répond à vos questions.")
+st.set_page_config(page_title="Atlasia - Contrôleur A1", page_icon="📊", layout="wide")
 
-# --- CONNEXION A L'IA (Groq) ---
-# L'utilisateur devra entrer sa clé API dans la barre latérale
-with st.sidebar:
-    st.header("Paramètres de l'Agent")
-    #api_key = st.text_input("Entrez votre clé API Groq (gsk_...)", type="password")
+# --- STYLE CSS PERSONNALISÉ (Pour faire joli) ---
+st.markdown("""
+    <style>
+    .main { background-color: #f8f9fa; }
+    .stMetric { background-color: #ffffff; padding: 15px; border-radius: 10px; box-shadow: 0 2px 4px rgba(0,0,0,0.05); }
+    .stTabs [data-baseweb="tab-list"] { gap: 24px; }
+    .stTabs [data-baseweb="tab"] { height: 50px; white-space: pre-wrap; background-color: transparent; border-radius: 4px; padding: 10px 16px; }
+    </style>
+""", unsafe_allow_html=True)
+
+st.title("📊 Tableau de Bord - Détection d'Anomalies Atlasia")
+st.markdown("Solution d'audit interne assistée par IA pour le contrôle de gestion.")
+
+# --- GESTION DE LA CLÉ API (Secrets Streamlit) ---
+try:
     api_key = st.secrets["GROQ_API_KEY"]
-    st.markdown("[Obtenir une clé gratuite ici](https://console.groq.com/)")
+except:
+    # Fallback si la clé n'est pas dans les secrets (utile pour tester en local)
+    api_key = st.sidebar.text_input("Clé API Groq (gsk_...)", type="password")
 
-# --- INITIALISATION DE LA MEMOIRE DU CHAT ---
+# --- INITIALISATION DE LA MEMOIRE ---
 if "messages" not in st.session_state:
     st.session_state.messages = []
 if "anomalies_df" not in st.session_state:
     st.session_state.anomalies_df = None
 
-# --- FONCTION DE DETECTION DES ANOMALIES ---
+# --- FONCTION DE DETECTION ---
 def detect_anomalies(df):
     anomalies = []
-    # R1: Doublons exacts (même Invoice_No, Amount, Cost_Centre, Posting_Date)
+    # R1: Doublons
     doublons = df[df.duplicated(subset=['Invoice_No', 'Amount', 'Cost_Centre', 'Posting_Date'], keep=False)]
     for idx, row in doublons.iterrows():
         anomalies.append({"Index": idx, "Facture": row['Invoice_No'], "Montant": row['Amount'], "Règle": "R1 - Doublon", "Motif": "Facture en double"})
-    
-    # R2: Montant >= 50000 et Approved_By vide
+    # R2: Montant >= 50000 sans appro
     sans_appro = df[(df['Amount'] >= 50000) & (df['Approved_By'].isna() | (df['Approved_By'] == ''))]
     for idx, row in sans_appro.iterrows():
         anomalies.append({"Index": idx, "Facture": row['Invoice_No'], "Montant": row['Amount'], "Règle": "R2 - Approbation", "Motif": "> 50 000 sans approbateur"})
-
     # R7: Montant négatif
     negatifs = df[df['Amount'] < 0]
     for idx, row in negatifs.iterrows():
         anomalies.append({"Index": idx, "Facture": row['Invoice_No'], "Montant": row['Amount'], "Règle": "R7 - Montant négatif", "Motif": "Montant inférieur à zéro"})
-
     return pd.DataFrame(anomalies)
 
 # --- INTERFACE PRINCIPALE ---
-uploaded_file = st.file_uploader("Chargez le fichier Excel (Atlasia_Dataset.xlsx)", type=["xlsx"])
+uploaded_file = st.file_uploader("📂 Déposez le fichier Grand Livre (Excel)", type=["xlsx"])
 
 if uploaded_file is not None:
     try:
         df = pd.read_excel(uploaded_file, sheet_name='General_Ledger')
-        st.success(f"Fichier chargé avec succès ! ({len(df)} lignes analysées).")
         
-        # Lancer la détection
         with st.spinner("L'agent analyse les données..."):
             df_anomalies = detect_anomalies(df)
             st.session_state.anomalies_df = df_anomalies
         
-        st.subheader("📊 Résultats de l'audit")
-        st.dataframe(df_anomalies, use_container_width=True)
+        st.success(f"✅ Analyse terminée : {len(df)} lignes traitées.")
         
-        # Bouton de téléchargement
-        csv = df_anomalies.to_csv(index=False).encode('utf-8')
-        st.download_button("📥 Télécharger les résultats (CSV)", data=csv, file_name="anomalies.csv", mime="text/csv")
+        # --- CRÉATION DES ONGLETS ---
+        tab1, tab2, tab3 = st.tabs(["📈 Vue d'ensemble", "📋 Détail des Anomalies", "💬 Assistant IA"])
         
+        with tab1:
+            st.subheader("Indicateurs Clés")
+            col1, col2, col3 = st.columns(3)
+            total_anomalies = len(df_anomalies)
+            doublons_count = len(df_anomalies[df_anomalies['Règle'].str.contains("R1")]) if total_anomalies > 0 else 0
+            appro_count = len(df_anomalies[df_anomalies['Règle'].str.contains("R2")]) if total_anomalies > 0 else 0
+            
+            col1.metric("Total Anomalies", total_anomalies)
+            col2.metric("Doublons (R1)", doublons_count)
+            col3.metric("Défauts d'approbation (R2)", appro_count)
+            
+            if total_anomalies > 0:
+                st.subheader("Répartition par type de règle")
+                chart_data = df_anomalies['Règle'].value_counts()
+                st.bar_chart(chart_data)
+
+        with tab2:
+            st.subheader("Liste des écritures suspectes")
+            st.dataframe(df_anomalies, use_container_width=True)
+            
+            csv = df_anomalies.to_csv(index=False).encode('utf-8')
+            st.download_button("📥 Télécharger le rapport (CSV)", data=csv, file_name="anomalies.csv", mime="text/csv")
+
+        with tab3:
+            st.subheader("Posez vos questions à l'Agent")
+            
+            # Affichage de l'historique
+            for message in st.session_state.messages:
+                with st.chat_message(message["role"]):
+                    st.markdown(message["content"])
+            
+            if prompt := st.chat_input("Ex: Résume-moi les anomalies trouvées"):
+                if not api_key:
+                    st.error("Clé API manquante. Veuillez configurer les secrets Streamlit.")
+                else:
+                    st.session_state.messages.append({"role": "user", "content": prompt})
+                    with st.chat_message("user"):
+                        st.markdown(prompt)
+                        
+                    contexte = df_anomalies.head(20).to_string() if not df_anomalies.empty else "Aucune anomalie trouvée."
+                    
+                    with st.chat_message("assistant"):
+                        with st.spinner("L'agent réfléchit..."):
+                            try:
+                                client = Groq(api_key=api_key)
+                                chat_completion = client.chat.completions.create(
+                                    messages=[
+                                        {"role": "system", "content": f"Tu es un contrôleur de gestion. Voici les anomalies trouvées :\n{contexte}\nRéponds aux questions de manière professionnelle et concise."},
+                                        {"role": "user", "content": prompt}
+                                    ],
+                                    model="openai/gpt-oss-20b",
+                                )
+                                reponse = chat_completion.choices[0].message.content
+                                st.markdown(reponse)
+                                st.session_state.messages.append({"role": "assistant", "content": reponse})
+                            except Exception as e:
+                                st.error(f"Erreur : {e}")
+                                
     except Exception as e:
         st.error(f"Erreur lors de la lecture du fichier : {e}")
-
-# --- ZONE DE CHAT AVEC L'IA ---
-st.divider()
-st.subheader("💬 Discuter avec l'Agent")
-
-# Afficher l'historique des messages
-for message in st.session_state.messages:
-    with st.chat_message(message["role"]):
-        st.markdown(message["content"])
-
-# Zone de saisie du chat
-if prompt := st.chat_input("Posez une question sur les anomalies (ex: 'Résume-moi les problèmes')"):
-    if not api_key:
-        st.warning("Veuillez entrer votre clé API Groq dans la barre latérale pour discuter avec l'IA.")
-    elif st.session_state.anomalies_df is None:
-        st.warning("Veuillez d'abord charger un fichier Excel pour que l'agent puisse l'analyser.")
-    else:
-        # Ajouter la question de l'utilisateur
-        st.session_state.messages.append({"role": "user", "content": prompt})
-        with st.chat_message("user"):
-            st.markdown(prompt)
-            
-        # Préparer le contexte pour l'IA
-        contexte = st.session_state.anomalies_df.head(20).to_string() # On envoie les 20 premières anomalies pour ne pas dépasser la limite
-        
-        # Appeler l'IA
-        with st.chat_message("assistant"):
-            with st.spinner("L'agent réfléchit..."):
-                try:
-                    client = Groq(api_key=api_key)
-                    chat_completion = client.chat.completions.create(
-                        messages=[
-                            {"role": "system", "content": f"Tu es un contrôleur de gestion. Voici les anomalies trouvées dans le fichier Excel :\n{contexte}\nRéponds aux questions de l'utilisateur en te basant sur ces données."},
-                            {"role": "user", "content": prompt}
-                        ],
-                        model="openai/gpt-oss-20b",
-                    )
-                    reponse = chat_completion.choices[0].message.content
-                    st.markdown(reponse)
-                    st.session_state.messages.append({"role": "assistant", "content": reponse})
-                except Exception as e:
-                    st.error(f"Erreur avec l'IA : {e}")
+else:
+    st.info("👆 En attente du fichier Excel pour démarrer l'analyse.")
