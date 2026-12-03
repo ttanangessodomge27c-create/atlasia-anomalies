@@ -3,7 +3,7 @@ import pandas as pd
 from groq import Groq
 
 # --- CONFIGURATION DE LA PAGE ---
-st.set_page_config(page_title="Atlasia - Contrôleur A1", page_icon="📊", layout="wide")
+st.set_page_config(page_title="Atlasia - Détecteur d'anomalies", page_icon="🔍", layout="wide")
 
 # --- STYLE CSS PERSONNALISÉ (Pour faire joli) ---
 st.markdown("""
@@ -15,7 +15,7 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 
-st.title("📊 Tableau de Bord - Détection d'Anomalies Atlasia")
+st.title("🔍 Atlasia : Détecteur d'anomalies")
 st.markdown("Solution d'audit interne assistée par IA pour le contrôle de gestion.")
 
 # --- GESTION DE LA CLÉ API (Secrets Streamlit) ---
