@@ -34,19 +34,28 @@ if "anomalies_df" not in st.session_state:
 # --- FONCTION DE DETECTION ---
 def detect_anomalies(df):
     anomalies = []
-    # R1: Doublons
+    # R1: Doublons -> Priorité P1 (Critique)
     doublons = df[df.duplicated(subset=['Invoice_No', 'Amount', 'Cost_Centre', 'Posting_Date'], keep=False)]
     for idx, row in doublons.iterrows():
-        anomalies.append({"Index": idx, "Facture": row['Invoice_No'], "Montant": row['Amount'], "Règle": "R1 - Doublon", "Motif": "Facture en double"})
-    # R2: Montant >= 50000 sans appro
+        anomalies.append({"Priorité": "P1 (Critique)", "Index": idx, "Facture": row['Invoice_No'], "Montant": row['Amount'], "Règle": "R1 - Doublon", "Motif": "Facture en double"})
+    
+    # R2: Montant >= 50000 sans appro -> Priorité P2 (À vérifier)
     sans_appro = df[(df['Amount'] >= 50000) & (df['Approved_By'].isna() | (df['Approved_By'] == ''))]
     for idx, row in sans_appro.iterrows():
-        anomalies.append({"Index": idx, "Facture": row['Invoice_No'], "Montant": row['Amount'], "Règle": "R2 - Approbation", "Motif": "> 50 000 sans approbateur"})
-    # R7: Montant négatif
+        anomalies.append({"Priorité": "P2 (À vérifier)", "Index": idx, "Facture": row['Invoice_No'], "Montant": row['Amount'], "Règle": "R2 - Approbation", "Motif": "> 50 000 sans approbateur"})
+    
+    # R7: Montant négatif -> Priorité P1 (Critique)
     negatifs = df[df['Amount'] < 0]
     for idx, row in negatifs.iterrows():
-        anomalies.append({"Index": idx, "Facture": row['Invoice_No'], "Montant": row['Amount'], "Règle": "R7 - Montant négatif", "Motif": "Montant inférieur à zéro"})
-    return pd.DataFrame(anomalies)
+        anomalies.append({"Priorité": "P1 (Critique)", "Index": idx, "Facture": row['Invoice_No'], "Montant": row['Amount'], "Règle": "R7 - Montant négatif", "Motif": "Montant inférieur à zéro"})
+    
+    # Créer le tableau et le TRIER par Priorité (P1 en premier, puis P2)
+    df_final = pd.DataFrame(anomalies)
+    if not df_final.empty:
+        # On trie pour que les P1 soient tout en haut
+        df_final = df_final.sort_values(by="Priorité") 
+    
+    return df_final
 
 # --- INTERFACE PRINCIPALE ---
 uploaded_file = st.file_uploader("📂 Déposez le fichier Grand Livre (Excel)", type=["xlsx"])
@@ -64,16 +73,16 @@ if uploaded_file is not None:
         # --- CRÉATION DES ONGLETS ---
         tab1, tab2, tab3 = st.tabs(["📈 Vue d'ensemble", "📋 Détail des Anomalies", "💬 Assistant IA"])
         
-        with tab1:
+                with tab1:
             st.subheader("Indicateurs Clés")
             col1, col2, col3 = st.columns(3)
             total_anomalies = len(df_anomalies)
-            doublons_count = len(df_anomalies[df_anomalies['Règle'].str.contains("R1")]) if total_anomalies > 0 else 0
-            appro_count = len(df_anomalies[df_anomalies['Règle'].str.contains("R2")]) if total_anomalies > 0 else 0
+            p1_count = len(df_anomalies[df_anomalies['Priorité'].str.contains("P1")]) if total_anomalies > 0 else 0
+            p2_count = len(df_anomalies[df_anomalies['Priorité'].str.contains("P2")]) if total_anomalies > 0 else 0
             
             col1.metric("Total Anomalies", total_anomalies)
-            col2.metric("Doublons (R1)", doublons_count)
-            col3.metric("Défauts d'approbation (R2)", appro_count)
+            col2.metric("🔴 Alertes Critiques (P1)", p1_count)
+            col3.metric("🟠 À vérifier (P2)", p2_count)
             
             if total_anomalies > 0:
                 st.subheader("Répartition par type de règle")
